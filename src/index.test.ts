@@ -86,3 +86,23 @@ describe('serialzation tests', () => {
         expect(serialize({ years: 12, days: 0 })).toEqual('P12Y')
     })
 })
+
+describe('unanchored parse (issue #202)', () => {
+    const partial = ['P1D2H', 'PT1H30', 'P1M1Y', 'P2DT1H1H', 'Hello P1D world', 'P1Y P5Y']
+
+    partial.forEach((input) => {
+        test(`parse rejects partial match - ${input}`, () => {
+            expect(() => parse(input)).toThrow(InvalidDurationError)
+        })
+    })
+
+    test('serialize small exponent', () => {
+        expect(serialize({ seconds: 1e-7 })).toEqual('PT0.0000001S')
+        expect(parse(serialize({ seconds: 1e-7 }))).toEqual({ seconds: 1e-7 })
+    })
+
+    test('serialize large exponent', () => {
+        expect(serialize({ seconds: 1e21 })).toEqual('PT1000000000000000000000S')
+        expect(parse(serialize({ seconds: 1e21 }))).toEqual({ seconds: 1e21 })
+    })
+})

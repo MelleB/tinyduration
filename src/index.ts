@@ -33,18 +33,20 @@ const units: Array<{ unit: keyof DurationValues; symbol: string }> = [
 // Construction of the duration regex
 const r = (name: string, unit: string): string => `((?<${name}>-?\\d*[\\.,]?\\d+)${unit})?`
 const durationRegex = new RegExp(
-    [
-        '(?<negative>-)?P',
-        r('years', 'Y'),
-        r('months', 'M'),
-        r('weeks', 'W'),
-        r('days', 'D'),
-        '(T',
-        r('hours', 'H'),
-        r('minutes', 'M'),
-        r('seconds', 'S'),
-        ')?', // end optional time
-    ].join(''),
+    '^' +
+        [
+            '(?<negative>-)?P',
+            r('years', 'Y'),
+            r('months', 'M'),
+            r('weeks', 'W'),
+            r('days', 'D'),
+            '(T',
+            r('hours', 'H'),
+            r('minutes', 'M'),
+            r('seconds', 'S'),
+            ')?', // end optional time
+        ].join('') +
+        '$',
 )
 
 function parseNum(s: string): number | undefined {
@@ -93,6 +95,27 @@ export function parse(durationStr: string, config: ParseConfig = DEFAULT_PARSE_C
     return duration
 }
 
+// Rewrites exponential notation (e.g. '1e-7', '1e+21') as plain decimal notation
+const expandExponential = (numberAsString: string): string => {
+    const [mantissa, exponent] = numberAsString.split('e')
+    const negative = mantissa.startsWith('-')
+    const unsignedMantissa = negative ? mantissa.slice(1) : mantissa
+    const [integerPart, fractionPart = ''] = unsignedMantissa.split('.')
+    const digits = integerPart + fractionPart
+    const pointIndex = integerPart.length + parseInt(exponent, 10)
+
+    let expanded: string
+    if (pointIndex <= 0) {
+        expanded = '0.' + '0'.repeat(-pointIndex) + digits
+    } else if (pointIndex >= digits.length) {
+        expanded = digits + '0'.repeat(pointIndex - digits.length)
+    } else {
+        expanded = digits.slice(0, pointIndex) + '.' + digits.slice(pointIndex)
+    }
+
+    return (negative ? '-' : '') + expanded
+}
+
 const s = (number: number | undefined, component: string): string | undefined => {
     if (!number) {
         return undefined
@@ -101,8 +124,7 @@ const s = (number: number | undefined, component: string): string | undefined =>
     let numberAsString = number.toString()
     const exponentIndex = numberAsString.indexOf('e')
     if (exponentIndex > -1) {
-        const magnitude = parseInt(numberAsString.slice(exponentIndex + 2), 10)
-        numberAsString = number.toFixed(magnitude + exponentIndex - 2)
+        numberAsString = expandExponential(numberAsString)
     }
 
     return numberAsString + component
